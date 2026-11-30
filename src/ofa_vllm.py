@@ -52,17 +52,16 @@ RECIPES: dict[str, dict] = {
         "environ": {"OFA_VLLM_MAX_LEN": "262144"},  # native maximum
         "args": _TOOLS + " --reasoning-parser think_tags",
     },
-    # vLLM can only run it with TP8 across 2 nodes, where it has ~23 GiB/GPU left for KV cache (13K tokens)
-    # and ~20 tok/s; the 3-bit GGUF fits one node and runs ~45 tok/s. Only 8 of its 48 layers keep a full KV
-    # cache, but the attention scratch buffer grows with context x micro-batch: 128K needs -ub 64 (256K, -ub 32).
+    # Thinking Machines' NVFP4 weights; vLLM supports it only with PP=1, so TP8 over 2 nodes, bf16 KV cache.
+    # 416K fits with CUDA graphs (DSpark's draft model would leave ~14K). A 1-node fallback is the 3-bit GGUF in
+    # llamacpp-models/ with "engine": "llamacpp" and "-c 131072 -ub 64" (llama.cpp's attention buffer limits it).
     "inkling-2-small:594b-a17b": {
-        "engine": "llamacpp",
-        "file": "Inkling-2-Small-GGUF/UD-Q3_K_XL/Inkling-2-Small-UD-Q3_K_XL-00001-of-00007.gguf",
-        "mmproj": "Inkling-2-Small-GGUF/mmproj-F16.gguf",
-        "nodes": 1,
-        "args": "--jinja -c 131072 -np 1 -b 1024 -ub 64 --tensor-split 1,1,1,0.9"
-                " --temp 1.0 --top-p 1.0 --top-k 0 --min-p 0.0"
-                " --chat-template-kwargs {\"reasoning_effort\":\"high\"}",
+        "dir": "Inkling-2-Small",
+        "nodes": 2, "tp": 8, "pp": 1,
+        "env": "vllm-nightly",
+        "environ": {"OFA_VLLM_MAX_LEN": "393216"},
+        "args": "--enable-auto-tool-choice --tool-call-parser inkling --reasoning-parser inkling"
+                " --max-num-seqs 16 --no-numa-bind",
     },
 }
 

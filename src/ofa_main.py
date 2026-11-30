@@ -328,10 +328,11 @@ MODEL_REGISTRY = {
     "trinity-large-thinking:fp8": {
         "temperature": 0.6, "top_p": 0.95, "num_ctx": 262144, "num_predict": 32768, "thought_tags": [],
     },
-    # Thinking Machines Inkling 2 Small (Apache 2.0), 594B MoE, 17B active, vision; served by llama.cpp
-    # (3-bit GGUF, one node, 128K context). Sampling per the model card: T=1.0, top_p=1.0.
+    # Thinking Machines Inkling 2 Small (Apache 2.0), 594B MoE, 17B active, vision; served by vLLM on
+    # 2 nodes with a 384K context. Sampling per the model card: T=1.0, top_p=1.0; effort "high".
     "inkling-2-small:594b-a17b": {
-        "temperature": 1.0, "top_p": 1.0, "num_ctx": 131072, "num_predict": 8192, "thought_tags": [],
+        "temperature": 1.0, "top_p": 1.0, "num_ctx": 393216, "num_predict": 32768, "thought_tags": [],
+        "reasoning_effort": "high",
     },
     # Microsoft phi-4 — small, strong reasoning.
     #   * Sampling matches the Microsoft phi-4 model card recommendation

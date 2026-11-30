@@ -454,7 +454,7 @@ model's nodes.
 ```bash
 ofa --model nemotron-3.5-super-vl:120b-a12b         # 1 GPU node, vision
 ofa --model trinity-large-thinking:fp8 --hpc        # 2 GPU nodes; any mode works
-ofa --model inkling-2-small:594b-a17b               # 1 GPU node (llama.cpp), vision
+ofa --model inkling-2-small:594b-a17b               # 2 GPU nodes, vision
 export OFA_MODEL=nemotron-3.5-super-vl:120b-a12b    # or make it your default
 ```
 
@@ -486,14 +486,16 @@ To stop a server early, find it with `squeue --me` (job name
 | --- | --- | --- | --- | --- | --- |
 | `nemotron-3.5-super-vl:120b-a12b` | `nvidia/NVIDIA-Nemotron-3.5-Super-VL-120B-A12B-BF16` | 1 | vision, tools, thinking; 1M context | 0.86 | ~4 s |
 | `trinity-large-thinking:fp8` | `arcee-ai/Trinity-Large-Thinking-FP8-Block` | 2 | tools, thinking; 256K context | 0.88 | ~37 s |
-| `inkling-2-small:594b-a17b` | `unsloth/Inkling-2-Small-GGUF` (`UD-Q3_K_XL`) | 1 | vision, tools, thinking; llama.cpp; 128K context (reads long prompts at ~350 tokens/s) | HPC only: 0.84 | ~29 s |
+| `inkling-2-small:594b-a17b` | `thinkingmachines/Inkling-2-Small` (NVFP4) | 2 | vision, tools, thinking; 384K context | not yet re-run on vLLM | — |
 | *(default, for reference)* `gemma4:31b-it-q8_0` | via Ollama | ¼ | vision, tools, thinking | ~0.91 | ~14 s |
 
 Nemotron and Trinity are ungated US open-weight models under the OpenMDW-1.1
-license. Inkling 2 Small (Thinking Machines Lab, US) is Apache 2.0; it runs
-as a 3-bit GGUF build under llama.cpp, because vLLM can only split it across
-two nodes on Kestrel's H100s, where it is about 3× slower and limited to a
-~13K-token context.
+license. Inkling 2 Small (Thinking Machines Lab, US) is Apache 2.0; it needs
+a nightly vLLM build (`env/envs/vllm-nightly`), and vLLM can only split it
+across 8 GPUs on 2 nodes. In tests
+it reads long prompts at roughly 9,000 tokens/s and writes about 60 tokens/s.
+A 1-node llama.cpp fallback (3-bit GGUF, 128K context) is described in
+`src/ofa_vllm.py`.
 
 Scores come from `eval/run_eval.py` (37 questions across all modes). The
 default single-GPU model is still the best all-rounder, especially in code

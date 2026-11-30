@@ -484,9 +484,9 @@ To stop a server early, find it with `squeue --me` (job name
 
 | `--model` | Hugging Face repo | Nodes | Notes | Eval score | Time per answer |
 | --- | --- | --- | --- | --- | --- |
-| `nemotron-3.5-super-vl:120b-a12b` | `nvidia/NVIDIA-Nemotron-3.5-Super-VL-120B-A12B-BF16` | 1 | vision, tools, thinking | 0.86 | ~4 s |
-| `trinity-large-thinking:fp8` | `arcee-ai/Trinity-Large-Thinking-FP8-Block` | 2 | tools, thinking | 0.88 | ~37 s |
-| `inkling-2-small:594b-a17b` | `unsloth/Inkling-2-Small-GGUF` (`UD-Q3_K_XL`) | 1 | vision, tools, thinking; llama.cpp; 32K context | HPC only: 0.84 | ~29 s |
+| `nemotron-3.5-super-vl:120b-a12b` | `nvidia/NVIDIA-Nemotron-3.5-Super-VL-120B-A12B-BF16` | 1 | vision, tools, thinking; 1M context | 0.86 | ~4 s |
+| `trinity-large-thinking:fp8` | `arcee-ai/Trinity-Large-Thinking-FP8-Block` | 2 | tools, thinking; 256K context | 0.88 | ~37 s |
+| `inkling-2-small:594b-a17b` | `unsloth/Inkling-2-Small-GGUF` (`UD-Q3_K_XL`) | 1 | vision, tools, thinking; llama.cpp; 128K context (reads long prompts at ~350 tokens/s) | HPC only: 0.84 | ~29 s |
 | *(default, for reference)* `gemma4:31b-it-q8_0` | via Ollama | ¼ | vision, tools, thinking | ~0.91 | ~14 s |
 
 Nemotron and Trinity are ungated US open-weight models under the OpenMDW-1.1

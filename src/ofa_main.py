@@ -9,6 +9,7 @@ import re
 import signal
 import subprocess
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -95,6 +96,8 @@ OFA_BACKEND = os.environ.get("OFA_BACKEND", "ollama").strip().lower()
 # base_url should include the OpenAI version segment, e.g.
 # https://litellm.example.gov/v1 — ofa POSTs to <base_url>/chat/completions.
 OFA_LITELLM_BASE_URL = os.environ.get("OFA_LITELLM_BASE_URL", "").rstrip("/")
+# Last HTTP error from the OpenAI-compatible backend, per thread (read by ofa_server).
+CHAT_ERROR = threading.local()
 # Whether to treat the litellm MODEL as vision-capable (VISION_MODELS can't
 # gate remote models). Frontier models (Gemini, GPT-4o) usually are.
 LITELLM_VISION = os.environ.get("OFA_LITELLM_VISION", "1") == "1"
@@ -319,16 +322,16 @@ MODEL_REGISTRY = {
     # each model card. Nemotron reasoning is set through chat_template_kwargs;
     # "medium_effort" is NVIDIA's suggested starting point.
     "nemotron-3.5-super-vl:120b-a12b": {
-        "temperature": 1.0, "top_p": 0.95, "num_ctx": 131072, "num_predict": 32768, "thought_tags": [],
+        "temperature": 1.0, "top_p": 0.95, "num_ctx": 1048576, "num_predict": 32768, "thought_tags": [],
         "chat_template_kwargs": {"enable_thinking": True, "medium_effort": True},
     },
     "trinity-large-thinking:fp8": {
-        "temperature": 0.6, "top_p": 0.95, "num_ctx": 131072, "num_predict": 32768, "thought_tags": [],
+        "temperature": 0.6, "top_p": 0.95, "num_ctx": 262144, "num_predict": 32768, "thought_tags": [],
     },
     # Thinking Machines Inkling 2 Small (Apache 2.0), 594B MoE, 17B active, vision; served by llama.cpp
-    # (3-bit GGUF, one node, 32K context). Sampling per the model card: T=1.0, top_p=1.0.
+    # (3-bit GGUF, one node, 128K context). Sampling per the model card: T=1.0, top_p=1.0.
     "inkling-2-small:594b-a17b": {
-        "temperature": 1.0, "top_p": 1.0, "num_ctx": 32768, "num_predict": 8192, "thought_tags": [],
+        "temperature": 1.0, "top_p": 1.0, "num_ctx": 131072, "num_predict": 8192, "thought_tags": [],
     },
     # Microsoft phi-4 — small, strong reasoning.
     #   * Sampling matches the Microsoft phi-4 model card recommendation
@@ -2748,6 +2751,7 @@ def _litellm_chat_stream(messages: list, **option_overrides):
         "stream": True,
         **_litellm_options(option_overrides),
     }
+    CHAT_ERROR.msg = ""
     try:
         with httpx.stream(
             "POST",
@@ -2761,6 +2765,7 @@ def _litellm_chat_stream(messages: list, **option_overrides):
                 body = resp.read().decode("utf-8", "replace")[:500]
                 print(f"LiteLLM error HTTP {resp.status_code}: {body}",
                       file=sys.stderr)
+                CHAT_ERROR.msg = f"HTTP {resp.status_code}: {body}"
                 return
             for line in resp.iter_lines():
                 if not line or not line.startswith("data:"):

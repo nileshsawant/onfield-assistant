@@ -62,15 +62,19 @@ echo "llama.cpp ready: http://$HOST:$PORT/v1 (model '$NAME'). Run: ofa --vllm"
 
 IDLE_MIN="${OFA_VLLM_IDLE_MINUTES:-60}"
 if (( IDLE_MIN > 0 )); then
+    # Prints "<token counters> <busy>"; busy=1 while a request is running or queued (a long
+    # prompt can take many minutes before any counter moves).
     activity() {
         curl -sf -H "Authorization: Bearer $API_KEY" "http://$HOST:$PORT/metrics" \
-            | awk '/^llamacpp:(prompt_tokens_total|tokens_predicted_total|requests_processing|requests_deferred) / {s += $NF} END {print s}'
+            | awk '/^llamacpp:(prompt_tokens_total|tokens_predicted_total) / {s += $NF}
+                   /^llamacpp:(requests_processing|requests_deferred) / {b += $NF}
+                   END {print s + 0, (b > 0)}'
     }
-    last="$(activity || true)"; idle_since=$SECONDS
+    read -r last _ <<< "$(activity || true)"; idle_since=$SECONDS
     while kill -0 "$SRV" 2>/dev/null; do
         sleep 60
-        now="$(activity || true)"
-        if [[ "$now" != "$last" ]]; then last="$now"; idle_since=$SECONDS; fi
+        read -r now busy <<< "$(activity || true)"
+        if [[ "$now" != "$last" || "${busy:-0}" == 1 ]]; then last="$now"; idle_since=$SECONDS; fi
         if (( SECONDS - idle_since >= IDLE_MIN * 60 )); then
             echo "No requests for $IDLE_MIN min; stopping llama-server at $(date +%T)"
             rm -f "$ENDPOINT"

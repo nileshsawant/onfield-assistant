@@ -65,6 +65,14 @@ ofa_main = None  # set by ``serve()`` after we import the real module
 _EMPTY_TURN_RETRIES = 2
 
 
+def _explain_backend_error(msg: str) -> str:
+    if "exceed_context_size" in msg or "maximum context length" in msg:
+        return (f"this conversation is longer than {ofa_main.MODEL}'s context window "
+                f"({ofa_main.get_model_options().get('num_ctx')} tokens). Start a new chat, "
+                f"or switch to a model with a larger context. Server said: {msg}")
+    return msg
+
+
 # ---- model-id ↔ ofa mode mapping ----------------------------------------
 # We advertise eight distinct "models" to VS Code so the user can switch
 # RAG context + system prompt from the model dropdown without restarting
@@ -845,6 +853,9 @@ class _Handler(BaseHTTPRequestHandler):
                         self.wfile.flush()
                 if emitted:
                     break
+                backend_error = getattr(ofa_main.CHAT_ERROR, "msg", "")
+                if backend_error:
+                    raise RuntimeError(backend_error)
                 if attempt < _EMPTY_TURN_RETRIES:
                     print(f"[ofa-serve] empty turn from {model_id}; "
                           f"retrying ({attempt + 1}/{_EMPTY_TURN_RETRIES})",
@@ -858,7 +869,7 @@ class _Handler(BaseHTTPRequestHandler):
             traceback.print_exc(file=sys.stderr)
             try:
                 self.wfile.write(_sse_chunk(model_id, completion_id, created,
-                                            {"content": f"\n\n[ofa-serve error] {e}"}))
+                                            {"content": f"\n\n[ofa-serve error] {_explain_backend_error(str(e))}"}))
                 self.wfile.flush()
             except OSError:
                 return
@@ -897,11 +908,13 @@ class _Handler(BaseHTTPRequestHandler):
                 finish_reason = "tool_calls" if tool_calls else "stop"
             else:
                 text = "".join(ofa_main.chat_stream(messages, **opts))
+                if not text and getattr(ofa_main.CHAT_ERROR, "msg", ""):
+                    raise RuntimeError(ofa_main.CHAT_ERROR.msg)
                 message_payload = {"role": "assistant", "content": text}
                 finish_reason = "stop"
         except Exception as e:
             traceback.print_exc(file=sys.stderr)
-            return self._send_error(500, f"model error: {e}", "server_error")
+            return self._send_error(500, f"model error: {_explain_backend_error(str(e))}", "server_error")
         return self._send_json(200, {
             "id": completion_id,
             "object": "chat.completion",

@@ -120,15 +120,19 @@ echo "vLLM ready: http://$HEAD:$API_PORT/v1 (model '$NAME'). Run: ofa --vllm"
 
 IDLE_MIN="${OFA_VLLM_IDLE_MINUTES:-60}"
 if (( IDLE_MIN > 0 )); then
-    # Token and queue counters on the unauthenticated /metrics change whenever a request is served.
+    # Prints "<token counters> <busy>" from the unauthenticated /metrics; busy=1 while a request
+    # is running or waiting (a long prompt can take minutes before any counter moves).
     activity() {
-        curl -sf "http://$HEAD:$API_PORT/metrics" | awk '/^vllm:(prompt_tokens_total|generation_tokens_total|num_requests_running|num_requests_waiting)[{ ]/ {s += $NF} END {print s}'
+        curl -sf "http://$HEAD:$API_PORT/metrics" \
+            | awk '/^vllm:(prompt_tokens_total|generation_tokens_total)[{ ]/ {s += $NF}
+                   /^vllm:(num_requests_running|num_requests_waiting)[{ ]/ {b += $NF}
+                   END {print s + 0, (b > 0)}'
     }
-    last="$(activity || true)"; idle_since=$SECONDS
+    read -r last _ <<< "$(activity || true)"; idle_since=$SECONDS
     while kill -0 "$SRUN_PID" 2>/dev/null; do
         sleep 60
-        now="$(activity || true)"
-        if [[ "$now" != "$last" ]]; then last="$now"; idle_since=$SECONDS; fi
+        read -r now busy <<< "$(activity || true)"
+        if [[ "$now" != "$last" || "${busy:-0}" == 1 ]]; then last="$now"; idle_since=$SECONDS; fi
         if (( SECONDS - idle_since >= IDLE_MIN * 60 )); then
             echo "No requests for $IDLE_MIN min; stopping vLLM at $(date +%T)"
             rm -f "$ENDPOINT"

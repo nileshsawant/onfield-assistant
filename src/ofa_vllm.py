@@ -40,6 +40,8 @@ RECIPES: dict[str, dict] = {
     "nemotron-3.5-super-vl:120b-a12b": {
         "dir": "NVIDIA-Nemotron-3.5-Super-VL-120B-A12B-BF16",
         "nodes": 1,
+        # Native 1M; only 8 of 88 layers keep a KV cache (8 KiB/token).
+        "environ": {"OFA_VLLM_MAX_LEN": "1048576"},
         "args": _TOOLS + " --reasoning-parser nemotron_v3 --gpu-memory-utilization 0.88"
                 " --limit-mm-per-prompt {\"image\":1,\"video\":0}"
                 " --speculative_config.method mtp --speculative_config.num_speculative_tokens 3",
@@ -47,16 +49,18 @@ RECIPES: dict[str, dict] = {
     "trinity-large-thinking:fp8": {
         "dir": "Trinity-Large-Thinking-FP8-Block",
         "nodes": 2,
+        "environ": {"OFA_VLLM_MAX_LEN": "262144"},  # native maximum
         "args": _TOOLS + " --reasoning-parser think_tags",
     },
     # vLLM can only run it with TP8 across 2 nodes, where it has ~23 GiB/GPU left for KV cache (13K tokens)
-    # and ~20 tok/s; the 3-bit GGUF fits one node and runs ~54 tok/s at 32K context.
+    # and ~20 tok/s; the 3-bit GGUF fits one node and runs ~45 tok/s. Only 8 of its 48 layers keep a full KV
+    # cache, but the attention scratch buffer grows with context x micro-batch: 128K needs -ub 64 (256K, -ub 32).
     "inkling-2-small:594b-a17b": {
         "engine": "llamacpp",
         "file": "Inkling-2-Small-GGUF/UD-Q3_K_XL/Inkling-2-Small-UD-Q3_K_XL-00001-of-00007.gguf",
         "mmproj": "Inkling-2-Small-GGUF/mmproj-F16.gguf",
         "nodes": 1,
-        "args": "--jinja -c 32768 -np 1 -b 1024 -ub 256 --tensor-split 1,1,1,0.9"
+        "args": "--jinja -c 131072 -np 1 -b 1024 -ub 64 --tensor-split 1,1,1,0.9"
                 " --temp 1.0 --top-p 1.0 --top-k 0 --min-p 0.0"
                 " --chat-template-kwargs {\"reasoning_effort\":\"high\"}",
     },

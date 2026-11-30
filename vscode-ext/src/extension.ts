@@ -157,7 +157,7 @@ async function tryAdopt(flow: FlowOptions): Promise<boolean> {
         currentBridge = await startBridge(adopted, bridgePort, logger);
     } catch (err) {
         const msg = err instanceof Error ? err.message : String(err);
-        logger.warn(`ssh -L bridge failed for adopted allocation: ${msg}`);
+        logger.warn(`bridge failed for adopted allocation: ${msg}`);
     }
     healthProbe = new HealthProbe({
         baseUrl: adopted.baseUrl,
@@ -304,9 +304,9 @@ async function bringUp(flow: FlowOptions): Promise<void> {
             logger.info(`bridge ready: laptop:${bridgePort} -> ${endpoint.node}:${endpoint.port}`);
         } catch (err) {
             const msg = err instanceof Error ? err.message : String(err);
-            logger.error(`ssh -L bridge failed: ${msg}`);
+            logger.error(`bridge failed: ${msg}`);
             void vscode.window.showWarningMessage(
-                `OFA: ssh -L bridge failed — chatLanguageModels.json path unavailable. Provider path in the picker still works. Details in the log.`,
+                `OFA: login-node bridge failed — chatLanguageModels.json path unavailable. Provider path in the picker still works. Details in the log.`,
                 'Show logs'
             ).then((choice) => {
                 if (choice === 'Show logs') logChannel?.show(true);

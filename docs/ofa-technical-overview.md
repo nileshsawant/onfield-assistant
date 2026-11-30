@@ -277,7 +277,7 @@ Kestrel-remote side of a Remote-SSH session, it:
 - runs the `salloc`/`srun`/`ofa --serve` chain by delegating to
   `bin/ofa`, then scrapes the connection banner for node, port, and
   bearer token;
-- keeps a login-node `ncat` relay so VS Code reaches the compute node
+- keeps a login-node TCP relay (Node `net`, inside the extension) so VS Code reaches the compute node
   across reallocations;
 - derives the advertised `maxInputTokens`/`maxOutputTokens` from the
   selected model's `num_ctx`, mirroring `MODEL_REGISTRY` in

@@ -604,7 +604,8 @@ End-to-end verified flow (Mac laptop + Kestrel + VS Code Remote-SSH):
 
 3. **Bring up the server.** `Cmd+Shift+P` → **OFA: Connect**. This
    allocates a debug GPU node, launches
-   `ofa --serve --serve-enable-tools`, and opens an `ncat` TCP bridge
+   `ofa --serve --serve-enable-tools`, and opens a TCP bridge (built into
+   the extension; no extra tools needed)
    on login-node port `49643`. Watch progress with
    **OFA: Show Logs**. Wait for the connect-success toast.
 

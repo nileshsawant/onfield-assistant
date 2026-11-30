@@ -8,7 +8,7 @@ API key to copy (the extension reads the token from `ofa --serve`'s
 startup banner and sends it itself).
 
 > **Status:** v0.1-alpha, functional. Connect/Disconnect/Re-allocate,
-> the login-node `ncat` bridge, SLURM-expiry reconnect, and OpenAI
+> the login-node TCP bridge, SLURM-expiry reconnect, and OpenAI
 > `tool_calls` passthrough (so Agent mode can apply edits) all work.
 > Not yet exercised much in production: tool-call reliability with a
 > local 31B model against VS Code's agent tool schemas.

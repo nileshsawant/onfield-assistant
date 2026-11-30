@@ -39,6 +39,9 @@ let logChannel: vscode.OutputChannel | undefined;
 let logger: Logger | undefined;
 
 let currentEndpoint: OfaEndpoint | null = null;
+/** True when currentEndpoint was adopted (started by another window or an earlier session).
+ *  Automatic paths (health drop, window close) never scancel or replace an adopted job. */
+let adopted = false;
 /** Handle to the LanguageModelChatProvider registered once at activate().
  *  Its setEndpoint() is called on connect/disconnect to switch it between
  *  the connected and disconnected states. Keeping the registration alive
@@ -97,8 +100,8 @@ export function activate(context: vscode.ExtensionContext): void {
 export async function deactivate(): Promise<void> {
     // VS Code awaits this (up to ~5s) before the extension host exits.
     // Best-effort scancel so we don't leak a SLURM allocation across
-    // VS Code shutdowns.
-    await tearDown({ silent: true });
+    // VS Code shutdowns; an adopted job may still be in use by another window.
+    await tearDown({ silent: true }, !adopted);
 }
 
 // ---------------------------------------------------------------------------
@@ -141,34 +144,39 @@ async function bootstrapConnection(): Promise<void> {
 async function tryAdopt(flow: FlowOptions): Promise<boolean> {
     if (!logger) return false;
     const cfg = vscode.workspace.getConfiguration('ofa');
-    const adopted = await adoptExistingAllocation(logger, cfg.get<boolean>('enableTools', true));
-    if (!adopted) return false;
+    const adoptedEp = await adoptExistingAllocation(logger, cfg.get<boolean>('enableTools', true));
+    if (!adoptedEp) return false;
     const healthIntervalSec = cfg.get<number>('healthProbeIntervalSeconds', 30);
 
-    currentEndpoint = adopted;
-    providerHandle?.setEndpoint(adopted);
-    // Start the login-node ssh -L bridge so the user's laptop-side
-    // chatLanguageModels.json (pointed at http://localhost:<port>)
-    // reaches this adopted allocation. Errors are logged but not
-    // fatal to the adopt flow; the LanguageModelChatProvider path
-    // still works even without the bridge.
+    // A busy bridge port means another VS Code window is already using this job; leave it to that window.
+    let bridge: BridgeHandle | null = null;
     try {
-        const bridgePort = cfg.get<number>('laptopSideBridgePort', 49643);
-        currentBridge = await startBridge(adopted, bridgePort, logger);
+        bridge = await startBridge(adoptedEp, cfg.get<number>('laptopSideBridgePort', 49643), logger);
     } catch (err) {
         const msg = err instanceof Error ? err.message : String(err);
-        logger.warn(`bridge failed for adopted allocation: ${msg}`);
+        logger.info(`adopt: job ${adoptedEp.jobId} looks in use by another window (${msg.split('\n')[0]}); not adopting`);
+        if (!flow.silent) {
+            void vscode.window.showInformationMessage(
+                `OFA: job ${adoptedEp.jobId} is in use by another VS Code window. Use OFA from that window, or disconnect it there first.`
+            );
+        }
+        return false;
     }
+
+    currentEndpoint = adoptedEp;
+    adopted = true;
+    currentBridge = bridge;
+    providerHandle?.setEndpoint(adoptedEp);
     healthProbe = new HealthProbe({
-        baseUrl: adopted.baseUrl,
-        token: adopted.token,
+        baseUrl: adoptedEp.baseUrl,
+        token: adoptedEp.token,
         intervalMs: Math.max(5, healthIntervalSec) * 1000,
         onDrop: () => void handleEndpointDrop(),
         logger
     });
     healthProbe.start();
     setStatus('connected');
-    const notice = `OFA adopted existing allocation: ${adopted.node}:${adopted.port} (job ${adopted.jobId}).`;
+    const notice = `OFA adopted existing allocation: ${adoptedEp.node}:${adoptedEp.port} (job ${adoptedEp.jobId}).`;
     if (flow.silent) {
         logger.info(notice);
     } else {
@@ -292,6 +300,7 @@ async function bringUp(flow: FlowOptions): Promise<void> {
             );
 
         currentEndpoint = endpoint;
+        adopted = false;
         providerHandle?.setEndpoint(endpoint);
         // Start the login-node ssh -L bridge so the user's laptop-side
         // chatLanguageModels.json (pointed at http://localhost:<port>)
@@ -347,7 +356,7 @@ async function bringUp(flow: FlowOptions): Promise<void> {
     }
 }
 
-async function tearDown(flow: FlowOptions): Promise<void> {
+async function tearDown(flow: FlowOptions, release = true): Promise<void> {
     if (!logger) return;
     // Clear the endpoint on the still-registered provider FIRST so
     // any in-flight request lands on the 'not connected' branch
@@ -371,15 +380,21 @@ async function tearDown(flow: FlowOptions): Promise<void> {
     if (currentEndpoint) {
         const endpoint = currentEndpoint;
         if (!flow.silent) setStatus('disconnecting');
-        try {
-            await slurmDisconnect(endpoint, logger);
-            logger.info(`disconnected: job ${endpoint.jobId} released`);
-        } catch (err) {
-            const msg = err instanceof Error ? err.message : String(err);
-            logger.error(`disconnect error (allocation may already be released): ${msg}`);
-        } finally {
+        if (!release) {
+            logger.info(`detached from job ${endpoint.jobId} (left running)`);
             currentEndpoint = null;
+        } else {
+            try {
+                await slurmDisconnect(endpoint, logger);
+                logger.info(`disconnected: job ${endpoint.jobId} released`);
+            } catch (err) {
+                const msg = err instanceof Error ? err.message : String(err);
+                logger.error(`disconnect error (allocation may already be released): ${msg}`);
+            } finally {
+                currentEndpoint = null;
+            }
         }
+        adopted = false;
     }
     if (!flow.silent) setStatus('disconnected');
 }
@@ -404,6 +419,16 @@ async function handleEndpointDrop(): Promise<void> {
         const cfg = vscode.workspace.getConfiguration('ofa');
         const silent = cfg.get<boolean>('silentReconnect', true);
         const previousJobId = currentEndpoint?.jobId;
+
+        if (adopted) {
+            // Not ours to cancel or replace: another window may own it, or it simply expired.
+            await tearDown({ silent: true }, false);
+            setStatus('disconnected');
+            void vscode.window.showInformationMessage(
+                `OFA: job ${previousJobId ?? '?'} (started elsewhere) stopped responding; this window is now disconnected. Run OFA: Connect to start a new session.`
+            );
+            return;
+        }
 
         if (!silent) {
             const choice = await vscode.window.showWarningMessage(

@@ -32,7 +32,7 @@ OPENFOAM DICTIONARY FORMAT:
 When generating a case, produce every file the user needs to run the simulation from scratch with no manual edits required.
 
 KESTREL HPC SPECIFICS:
-- Available modules (CPU nodes): openfoam/v2306-openmpi-gcc, openfoam/v2406-craympich-gcc, openfoam/9-craympich, openfoam/9-ompi, openfoam/11-craympich, openfoam/12-intelmpi, openfoam/13-craympich (Foundation), openfoam/v2512-craympich (ESI)
+- Available modules (RHEL9 CPU nodes): openfoam/13-craympich (Foundation 13), openfoam/v2512-craympich-gcc and openfoam/v2512-openmpi-gcc (ESI v2512). Older versions (v2306, v2406, 9, 11, 12) were RHEL8 modules and are gone; confirm with `module avail openfoam`.
 - Kestrel job launcher: use `srun` for MPI (e.g. srun -n $SLURM_NTASKS simpleFoam -parallel)
 - Kestrel partitions: standard (104 cores/node), hbw (high-bandwidth, better multi-node scaling), debug
 - Typical ntasks-per-node on Kestrel: 104 (standard/hbw nodes)

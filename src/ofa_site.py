@@ -63,6 +63,21 @@ DEFAULTS: dict[str, dict[str, Any]] = {
         "protected_roots": [
             "/nopt/nrel", "/nopt/nlr", "/nopt/slurm", "/nopt/sgi",
         ],
+        # Current OS / login nodes / module stack / partitions, injected into every
+        # mode's prompt via {SITE_ENVIRONMENT}. Empty string = omit.
+        "environment": (
+            "SITE ENVIRONMENT (current; overrides older docs): Kestrel runs Red Hat Enterprise Linux 9 "
+            "(RHEL9) on all login and compute nodes. RHEL8 is retired: treat RHEL8-only instructions, "
+            "`--reservation=rh9`, and docs that call RHEL9 'new' or 'upcoming' as outdated. Login nodes: "
+            "kl1, kl2, kl3 (CPU; build CPU code there) and kl5, kl6 (GPU; build GPU code there). Software "
+            "comes from the RHEL9 module stack under /nopt/nlr (e.g. cuda/12.8.1 and cuda/13.2 on GPU nodes); "
+            "module trees under /nopt/nrel are legacy and not on the module path. Module names and versions "
+            "change, so confirm with `module avail` / `module spider` before recommending one. CPU nodes "
+            "have 104 cores (partitions short [default], standard, long, debug, hbw, shared, medmem, bigmem, "
+            "nvme); GPU nodes have 4x H100 80 GB and 128 cores (gpu-h100, gpu-h100s, gpu-h100l, debug-gpu; "
+            "`-p debug` with a GPU request lands on GPU debug nodes). debug allows 4 h, 1 job of up to 2 "
+            "nodes and 4 GPUs per user."
+        ),
     },
     "scheduler": {
         # One of: "slurm" | "pbs" | "lsf" | "none". Only "slurm" is

@@ -476,6 +476,8 @@ long_name = "${site_long}"
 description = "${site_desc}"
 login_host = "${login_host}"
 protected_roots = ["${protected}"]
+# Current OS / login nodes / modules / partitions for the prompts; see site.example.toml.
+environment = ""
 
 [scheduler]
 kind = "${sched_kind}"

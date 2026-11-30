@@ -20,7 +20,8 @@
 #   * prompts/*.txt — identity strings ("running natively on the <site>")
 #     are templated via {SITE_NAME} / {SITE_LONG_NAME} / {SITE_ORG} /
 #     {SITE_DESCRIPTION} placeholders and filled from this file
-#     automatically. But each prompt also contains LITERAL Kestrel
+#     automatically, and every mode gets the [site] `environment` note
+#     (OS, login nodes, modules, partitions) via {SITE_ENVIRONMENT}. But each prompt also contains LITERAL Kestrel
 #     TECHNICAL content that is deliberately NOT templated — templating it
 #     would make the model lie confidently about your cluster. Only the
 #     prompts for the MODES YOU ENABLE need fixing. Per-file checklist
@@ -92,6 +93,12 @@ protected_roots = [
     "/opt/mysite",
     "/global/common",
 ]
+
+# Current OS, login nodes, module stack and partitions, added to every mode's
+# system prompt via {SITE_ENVIRONMENT}. Keep it short and factual; it overrides
+# older docs in the RAG context. Leave empty to omit (Kestrel's text is the
+# default in src/ofa_site.py, so set this on any other site).
+environment = ""
 
 [scheduler]
 # One of: "slurm" | "none"  (default when unset: "slurm").

@@ -5,12 +5,13 @@ guidance below over generic SLURM advice.
 
 ## Partition rules
 
-- The `debug` partition wall-clock cap is **1 hour**. Reject any
-  `#SBATCH --time=` greater than `01:00:00` and propose `00:30:00` or
-  `01:00:00` instead.
+- The `debug` partition wall-clock cap is **4 hours** (raised from 1 hour
+  in February 2026). Reject any `#SBATCH --time=` greater than `04:00:00`.
+  Per user: 1 debug job, at most 2 nodes and 4 GPUs.
 - `debug` nodes are shared. Always set `--ntasks` and `--cpus-per-task`
   explicitly — do not rely on partition defaults.
-- For GPU debugging use the `debug` partition with `--gres=gpu:h100:1`.
+- For GPU debugging use `-p debug` (or `debug-gpu`) with `--gres=gpu:h100:1`;
+  Slurm places it on a GPU debug node.
 
 ## Mandatory flags on Kestrel
 

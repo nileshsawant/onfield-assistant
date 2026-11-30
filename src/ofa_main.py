@@ -1301,6 +1301,7 @@ def load_system_prompt(prompt_type="openfoam"):
         .replace("{SITE_ORG}", str(_site_cfg.get("org") or "NLR"))
         .replace("{SITE_LONG_NAME}", str(_site_cfg.get("long_name") or "NLR Kestrel HPC supercomputer"))
         .replace("{SITE_DESCRIPTION}", str(_site_cfg.get("description") or "single H100"))
+        .replace("{SITE_ENVIRONMENT}", str(_site_cfg.get("environment") or ""))
     )
     return prompt
 

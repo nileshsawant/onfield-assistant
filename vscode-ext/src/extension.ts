@@ -323,13 +323,7 @@ async function bringUp(flow: FlowOptions): Promise<void> {
             logger.info(`bridge ready: laptop:${bridgePort} -> ${endpoint.node}:${endpoint.port}`);
         } catch (err) {
             const msg = err instanceof Error ? err.message : String(err);
-            logger.error(`bridge failed: ${msg}`);
-            void vscode.window.showWarningMessage(
-                `OFA: login-node bridge failed — chatLanguageModels.json path unavailable. Provider path in the picker still works. Details in the log.`,
-                'Show logs'
-            ).then((choice) => {
-                if (choice === 'Show logs') logChannel?.show(true);
-            });
+            logger.warn(`bridge failed (only needed for a hand-made chatLanguageModels.json entry): ${msg}`);
         }
         healthProbe = new HealthProbe({
             baseUrl: endpoint.baseUrl,
@@ -341,10 +335,10 @@ async function bringUp(flow: FlowOptions): Promise<void> {
         healthProbe.start();
 
         setStatus('connected');
-        const bridgeInfo = currentBridge
-            ? ` Point your laptop's chatLanguageModels.json at http://localhost:${currentBridge.localPort}/v1/chat/completions, then use Chat: Manage Language Models → gear → Update API Key to paste the bearer token (the JSON apiKey is only a hint).`
-            : '';
-        const notice = `OFA connected: ${endpoint.node}:${endpoint.port} (job ${endpoint.jobId}).${bridgeInfo}`;
+        if (currentBridge) {
+            logger.info(`optional: a hand-made chatLanguageModels.json entry can use http://localhost:${currentBridge.localPort}/v1/chat/completions`);
+        }
+        const notice = `OFA connected (job ${endpoint.jobId}). Pick an OnField Assistant model in the chat model picker.`;
         if (flow.silent) {
             logger.info(notice);
         } else {

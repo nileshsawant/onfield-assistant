@@ -42,6 +42,9 @@ let currentEndpoint: OfaEndpoint | null = null;
 /** True when currentEndpoint was adopted (started by another window or an earlier session).
  *  Automatic paths (health drop, window close) never scancel or replace an adopted job. */
 let adopted = false;
+let extContext: vscode.ExtensionContext | null = null;
+/** workspaceState key for the job this workspace started; survives window reloads and SSH reconnects. */
+const OWNED_JOB_KEY = 'ofa.ownedJobId';
 /** Handle to the LanguageModelChatProvider registered once at activate().
  *  Its setEndpoint() is called on connect/disconnect to switch it between
  *  the connected and disconnected states. Keeping the registration alive
@@ -61,6 +64,7 @@ let currentBridge: BridgeHandle | null = null;
 let reconnecting = false;
 
 export function activate(context: vscode.ExtensionContext): void {
+    extContext = context;
     logChannel = vscode.window.createOutputChannel('OnField Assistant');
     context.subscriptions.push(logChannel);
     logger = new ChannelLogger(logChannel);
@@ -125,7 +129,7 @@ async function bootstrapConnection(): Promise<void> {
     // by the required-env checks + squeue exec failing.
     if (vscode.env.remoteName === 'ssh-remote') {
         try {
-            if (await tryAdopt({ silent: true })) return;
+            if (await tryAdopt({ silent: true }, true)) return;
         } catch (err) {
             logger.info(`bootstrap adopt threw: ${(err as Error).message}`);
         }
@@ -141,11 +145,16 @@ async function bootstrapConnection(): Promise<void> {
  * Attempt to adopt an existing ofa-vscode SLURM job. Returns true iff
  * we successfully wired up currentEndpoint + provider + probe.
  */
-async function tryAdopt(flow: FlowOptions): Promise<boolean> {
+async function tryAdopt(flow: FlowOptions, onlyOwned = false): Promise<boolean> {
     if (!logger) return false;
     const cfg = vscode.workspace.getConfiguration('ofa');
     const adoptedEp = await adoptExistingAllocation(logger, cfg.get<boolean>('enableTools', true));
     if (!adoptedEp) return false;
+    const owned = extContext?.workspaceState.get<string>(OWNED_JOB_KEY) === adoptedEp.jobId;
+    if (onlyOwned && !owned) {
+        logger.info(`adopt: job ${adoptedEp.jobId} was not started from this workspace; leaving it alone`);
+        return false;
+    }
     const healthIntervalSec = cfg.get<number>('healthProbeIntervalSeconds', 30);
 
     // A busy bridge port means another VS Code window is already using this job; leave it to that window.
@@ -164,7 +173,7 @@ async function tryAdopt(flow: FlowOptions): Promise<boolean> {
     }
 
     currentEndpoint = adoptedEp;
-    adopted = true;
+    adopted = !owned;
     currentBridge = bridge;
     providerHandle?.setEndpoint(adoptedEp);
     healthProbe = new HealthProbe({
@@ -301,6 +310,7 @@ async function bringUp(flow: FlowOptions): Promise<void> {
 
         currentEndpoint = endpoint;
         adopted = false;
+        void extContext?.workspaceState.update(OWNED_JOB_KEY, endpoint.jobId);
         providerHandle?.setEndpoint(endpoint);
         // Start the login-node ssh -L bridge so the user's laptop-side
         // chatLanguageModels.json (pointed at http://localhost:<port>)
@@ -392,6 +402,9 @@ async function tearDown(flow: FlowOptions, release = true): Promise<void> {
                 logger.error(`disconnect error (allocation may already be released): ${msg}`);
             } finally {
                 currentEndpoint = null;
+                if (extContext?.workspaceState.get<string>(OWNED_JOB_KEY) === endpoint.jobId) {
+                    await extContext.workspaceState.update(OWNED_JOB_KEY, undefined);
+                }
             }
         }
         adopted = false;

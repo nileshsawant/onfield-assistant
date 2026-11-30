@@ -619,12 +619,12 @@ End-to-end verified flow (Mac laptop + Kestrel + VS Code Remote-SSH):
 
 **Tear down** with `Cmd+Shift+P` → **OFA: Disconnect** — this releases
 the SLURM job and closes the bridge. Subsequent sessions only need
-step 3; if a previous allocation is still alive the extension adopts it
-automatically on startup instead of queueing a new one. A window only
-adopts a job no other VS Code window is using, and it never cancels or
-replaces an adopted job on its own (only **OFA: Disconnect** or
-**OFA: Re-allocate** does), so several open windows don't fight over one
-session.
+step 3; if the job a window started is still alive after a reload or an
+SSH reconnect, that window picks it up again automatically instead of
+queueing a new one. Other windows leave it alone (you can still attach
+one with **OFA: Connect** if the first window isn't using it), and an
+automatic reconnect never cancels or replaces a job the window didn't
+start, so several open windows don't fight over one session.
 
 ### How the extension handles keys and ports
 

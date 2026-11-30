@@ -473,6 +473,7 @@ def _litellm_chat_raw(messages, tools, tool_choice, options):
     if tool_choice is not None:
         payload["tool_choice"] = tool_choice
     tc_acc: dict = {}  # index -> {"id","name","args"}
+    finish_reason = None
     with httpx.stream(
         "POST",
         f"{ofa_main.OFA_LITELLM_BASE_URL}/chat/completions",
@@ -497,6 +498,7 @@ def _litellm_chat_raw(messages, tools, tool_choice, options):
             choices = obj.get("choices") or []
             if not choices:
                 continue
+            finish_reason = choices[0].get("finish_reason") or finish_reason
             delta = choices[0].get("delta") or {}
             content = delta.get("content")
             if content:
@@ -520,7 +522,7 @@ def _litellm_chat_raw(messages, tools, tool_choice, options):
         except json.JSONDecodeError:
             args = {}
         assembled.append({"function": {"name": slot["name"], "arguments": args}})
-    final: dict = {"message": {}, "done": True}
+    final: dict = {"message": {}, "done": True, "finish_reason": finish_reason}
     if assembled:
         final["message"]["tool_calls"] = assembled
     yield final
@@ -825,11 +827,13 @@ class _Handler(BaseHTTPRequestHandler):
                     ollama_opts = dict(ofa_main.get_model_options())
                     ollama_opts.update(opts)
                     tool_index = 0
+                    tail = ""
                     for chunk in _chat_raw(messages, tools, tool_choice, ollama_opts):
                         msg = chunk.get("message") or {}
                         text = msg.get("content") or ""
                         if text:
                             emitted = True
+                            tail = (tail + text)[-120:]
                             self.wfile.write(_sse_chunk(model_id, completion_id, created,
                                                         {"content": text}))
                             self.wfile.flush()
@@ -845,6 +849,11 @@ class _Handler(BaseHTTPRequestHandler):
                             self.wfile.flush()
                         if chunk.get("done"):
                             finish_reason = "tool_calls" if tool_index > 0 else "stop"
+                            if tool_index == 0 and tail.rstrip().endswith(":"):
+                                # Looks like an announced action with no tool call; keep evidence for debugging.
+                                print(f"[ofa-serve] {model_id}: turn ended with no tool call "
+                                      f"(backend finish_reason={chunk.get('finish_reason')}); "
+                                      f"reply ended: {tail[-80:]!r}", file=sys.stderr)
                             break
                 else:
                     # Existing text-only path.

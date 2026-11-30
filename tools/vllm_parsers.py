@@ -128,6 +128,8 @@ class XmlToolParser(ToolParser):
             self._calls_sent += 1
             parsed = self._parse_call(body)
             if not parsed:
+                # Show an unparseable block instead of silently swallowing it.
+                content = (content or "") + TOOL_START + body + TOOL_END
                 continue
             name, args = parsed
             index = len(self.prev_tool_call_arr)

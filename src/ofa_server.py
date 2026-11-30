@@ -302,8 +302,12 @@ def _augment_messages(messages: list[dict], mode: str, has_tools: bool = False) 
         if role == "user" and i == last_user_idx:
             content = _augment_user_message(content, mode, query)
         omsg: dict = {"role": role, "content": content}
-        if images:
+        if images and ofa_main.model_supports_vision():
             omsg["images"] = images
+        elif images:
+            # Text-only models reject the whole request if any message (even old history) has an image.
+            omsg["content"] = (f"{content}\n\n[{len(images)} image(s) omitted: "
+                               f"{ofa_main.MODEL} cannot read images]")
         # Preserve the tool-call plumbing on multi-turn agent history so
         # the model can see its own prior tool_calls and match the
         # returned tool results to them. Without this the caller's

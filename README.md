@@ -464,9 +464,10 @@ In VS Code, pick the model in the **OFA: Model** setting, then run
 What happens:
 
 - On the login node, `ofa` reuses your running server for that model, or
-  submits one and shows its progress. **The first start takes 10–30
-  minutes** once nodes are free, while the weights load; for 2-node models,
-  waiting for two free nodes on a busy day can add as much again. Pressing
+  submits one and shows its progress. **The first start usually takes
+  3–5 minutes** once nodes are free, mostly reading the weights from
+  `/nopt` (faster when a node has read them recently); for 2-node models,
+  waiting for two free nodes on a busy day can add more. Pressing
   Ctrl+C stops waiting but leaves the server starting; run the same command
   again to connect.
 - Later sessions reuse the server instantly. It stops by itself after
@@ -477,8 +478,17 @@ What happens:
   `$OFA_ROOT/llamacpp-models`; nothing is downloaded.
 
 To stop a server early, find it with `squeue --me` (job name
-`ofa-vllm-<model>`) and `scancel <jobid>`. Server logs are in
-`$OFA_SCRATCH/ofa-vllm-logs/`.
+`ofa-vllm-<model>`) and `scancel <jobid>`, or
+`scancel -n ofa-vllm-<model>` (e.g. `ofa-vllm-inkling-2-small_594b-a17b`).
+Server logs are in `$OFA_SCRATCH/ofa-vllm-logs/`.
+
+So a session with a large model uses **two jobs**: the model server above
+(whole GPU nodes, shared by all your sessions of that model) and your
+usual `ofa` (or `ofa-vscode`) job, which runs RAG, prompts and tools.
+Exiting `ofa` or **OFA: Disconnect** in VS Code ends only the second; the
+server stays up for the next session until it has been idle for an hour.
+Each model has its own server, so switching models starts another one;
+stop the old one if you are done with it.
 
 ### Available models
 
@@ -556,6 +566,16 @@ warm-up with all GPUs at 100%.
   and look for the first `ERROR` line.
 - **`The … server may have stopped after being idle`**: exit and run `ofa`
   again to start a new one.
+- **`this conversation is longer than <model>'s context window`**: start a
+  new chat, or switch to a model with a larger context (see the table).
+- **`[N image(s) omitted: <model> cannot read images]`**: the conversation
+  holds images (e.g. from an earlier vision model) and the current model is
+  text-only, so `ofa` replaced them with this note.
+- **A reply stops right after "Let me …:"** (Agent mode): the model
+  announced an action without a usable tool call. Type *proceed*. If it
+  keeps happening, check **OFA: Show Logs** for
+  `turn ended with no tool call` and report that line. Very long chats make
+  this more likely; start a new chat per task.
 
 ### Advanced: run the server by hand
 
@@ -625,6 +645,27 @@ queueing a new one. Other windows leave it alone (you can still attach
 one with **OFA: Connect** if the first window isn't using it), and an
 automatic reconnect never cancels or replaces a job the window didn't
 start, so several open windows don't fight over one session.
+
+On connect the extension only says which job it uses: pick an
+**OnField Assistant** model in the chat model picker. No URL or API key
+needs pasting.
+
+### Troubleshooting the extension
+
+- **"Remote Extension host terminated unexpectedly"** (repeatedly): each
+  Kestrel login node limits every user to **6 GiB of memory** for all
+  their processes there. Several VS Code windows on the same login node
+  (each with its own extension host, Python language server and Copilot
+  runtime) can exceed it, and the kernel kills the largest process. Close
+  windows you don't need, connect some windows to a different login node
+  (e.g. `kl5` instead of `kl6`), or disable Pylance in windows where you
+  don't edit Python. After many reconnects, **Remote-SSH: Kill VS Code
+  Server on Host** clears leftover servers.
+- **`job … is in use by another VS Code window`**: that job belongs to
+  another window; use OFA from there, or disconnect it there first.
+- **Jobs you did not expect**: each window starts its own `ofa-vscode` job
+  when you connect it. `squeue --me -n ofa-vscode` lists them;
+  **OFA: Disconnect** in a window releases its job.
 
 ### How the extension handles keys and ports
 

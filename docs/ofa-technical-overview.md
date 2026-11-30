@@ -279,6 +279,11 @@ Kestrel-remote side of a Remote-SSH session, it:
   bearer token;
 - keeps a login-node TCP relay (Node `net`, inside the extension) so VS Code reaches the compute node
   across reallocations;
+- re-attaches after a window reload or SSH reconnect only to the job that
+  workspace started (remembered in `workspaceState`), skips a job whose
+  relay port another window holds, and never cancels or replaces an
+  adopted job automatically (only **OFA: Disconnect** / **Re-allocate**
+  do), so several windows on one login node don't fight over a session;
 - derives the advertised `maxInputTokens`/`maxOutputTokens` from the
   selected model's `num_ctx`, mirroring `MODEL_REGISTRY` in
   `MODEL_CONTEXT` (`vscode-ext/src/modelProvider.ts`);
@@ -741,6 +746,13 @@ $ <shell command>     — run a shell command locally (cd persists)
 ### 12.5 Recent commit highlights
 
 ```
+a00eaef  Tool-call diagnostics: unparseable <tool_call> shown as text; log turns that end without a tool call
+3aacdd5  vscode-ext 0.1.0-alpha.17: connect notice points to the chat model picker
+8e5d771  vscode-ext 0.1.0-alpha.16: per-workspace job ownership survives reloads/reconnects
+062c965  ofa-serve: drop images (with a note) for text-only models
+85bcd62  Inkling 2 Small on vLLM nightly, 2 nodes, 384K context
+b299c25  Native-size contexts (Super VL 1M, Trinity 256K); idle shutdown never kills a busy server
+6e03c4d  vscode-ext: built-in Node TCP relay replaces ncat
 48c6cff  vLLM: vendor-neutral xml_tools/think_tags parser plugin
 6dedb5c  vscode-ext 0.1.0-alpha.7: ofa.backend=vllm
 84d1f94  README: multi-GPU/multi-node vLLM usage; --serve honours --vllm/--litellm/--model

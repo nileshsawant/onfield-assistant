@@ -213,7 +213,7 @@ def ensure_server(model: str) -> str | None:
         jid = _submit(model, exclude)
         idle = os.environ.get("OFA_VLLM_IDLE_MINUTES", "60")
         print(f"ofa: starting {model} on {RECIPES[model]['nodes']} GPU node(s), job {jid}. "
-              f"The first start takes 10-30 min once nodes are free; later sessions reuse it until it has been idle "
+              f"The first start usually takes 3-5 min once nodes are free; later sessions reuse it until it has been idle "
               f"for {idle} min.", file=sys.stderr)
     tty = sys.stderr.isatty()
     start, last_print, retried = time.time(), 0.0, False

@@ -455,6 +455,7 @@ model's nodes.
 ofa --model nemotron-3.5-super-vl:120b-a12b         # 1 GPU node, vision
 ofa --model trinity-large-thinking:fp8 --hpc        # 2 GPU nodes; any mode works
 ofa --model inkling-2-small:594b-a17b               # 2 GPU nodes, vision
+ofa --model ergo:1.1t-a55b                          # 4 GPU nodes, 1M context, text only
 export OFA_MODEL=nemotron-3.5-super-vl:120b-a12b    # or make it your default
 ```
 
@@ -497,6 +498,7 @@ stop the old one if you are done with it.
 | `nemotron-3.5-super-vl:120b-a12b` | `nvidia/NVIDIA-Nemotron-3.5-Super-VL-120B-A12B-BF16` | 1 | vision, tools, thinking; 1M context | 0.86 | ~4 s |
 | `trinity-large-thinking:fp8` | `arcee-ai/Trinity-Large-Thinking-FP8-Block` | 2 | tools, thinking; 256K context | 0.88 | ~37 s |
 | `inkling-2-small:594b-a17b` | `thinkingmachines/Inkling-2-Small` (NVFP4) | 2 | vision, tools, thinking; 384K context | not yet re-run on vLLM | — |
+| `ergo:1.1t-a55b` | `Amazon-FMR/Ergo` (MXFP4) | 4 | tools, thinking (always on); 1M context | not yet run | — |
 | *(default, for reference)* `gemma4:31b-it-q8_0` | via Ollama | ¼ | vision, tools, thinking | ~0.91 | ~14 s |
 
 Nemotron and Trinity are ungated US open-weight models under the OpenMDW-1.1
@@ -506,6 +508,15 @@ across 8 GPUs on 2 nodes. In tests
 it reads long prompts at roughly 9,000 tokens/s and writes about 60 tokens/s.
 A 1-node llama.cpp fallback (3-bit GGUF, 128K context) is described in
 `src/ofa_vllm.py`.
+
+Amazon Ergo (Amazon Frontier Model Research, US) is under the Amazon Ergo
+Open-Weights License, which is free for internal and research use and comes
+with an acceptable-use policy (e.g. not for users under 18, no attempts to
+circumvent its safety training). It is a 1.1-trillion-parameter model tuned
+for coding and agentic work and cannot read images. It needs its own vLLM
+build (`env/envs/vllm-ergo`) and **4 whole GPU nodes** per server, so start
+it only when you need it and stop it when done. In tests it read a
+182K-token prompt in 38 s and writes about 48 tokens/s.
 
 Scores come from `eval/run_eval.py` (37 questions across all modes). The
 default single-GPU model is still the best all-rounder, especially in code

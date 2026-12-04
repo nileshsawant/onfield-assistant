@@ -63,6 +63,18 @@ RECIPES: dict[str, dict] = {
         "args": "--enable-auto-tool-choice --tool-call-parser inkling --reasoning-parser inkling"
                 " --max-num-seqs 16 --no-numa-bind",
     },
+    # Amazon Ergo, 1.1T MoE (55B active), MXFP4 experts (Marlin on Hopper). No pipeline parallelism, and TP>1
+    # needs expert parallelism, so TP16/EP16 over 4 nodes; 1M context leaves room for ~4M tokens. Its DSpark
+    # draft crashes CUDA graph capture at TP16 on H100.
+    "ergo:1.1t-a55b": {
+        "dir": "Ergo",
+        "nodes": 4, "tp": 16, "pp": 1,
+        "env": "vllm-ergo",
+        "environ": {"OFA_VLLM_MAX_LEN": "1048576"},
+        "args": "--enable-expert-parallel --enable-auto-tool-choice --tool-call-parser ergo"
+                " --tool-strict-level function --reasoning-parser ergo --max-num-seqs 16 --no-numa-bind"
+                " --enable-prefix-caching",
+    },
 }
 
 POLL_SECONDS = 15

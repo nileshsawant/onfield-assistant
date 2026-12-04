@@ -334,6 +334,11 @@ MODEL_REGISTRY = {
         "temperature": 1.0, "top_p": 1.0, "num_ctx": 393216, "num_predict": 32768, "thought_tags": [],
         "reasoning_effort": "high",
     },
+    # Amazon Ergo (Amazon Ergo Open-Weights License), 1.1T MoE, 55B active, text only, always reasons;
+    # served by vLLM on 4 nodes with its full 1M context. Sampling per the model card: T=1.0, top_p=0.99.
+    "ergo:1.1t-a55b": {
+        "temperature": 1.0, "top_p": 0.99, "num_ctx": 1048576, "num_predict": 32768, "thought_tags": [],
+    },
     # Microsoft phi-4 — small, strong reasoning.
     #   * Sampling matches the Microsoft phi-4 model card recommendation
     #     for chat use: T=0.8, top_p=1.0 (top_p=1 effectively disables

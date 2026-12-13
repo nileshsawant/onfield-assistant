@@ -339,6 +339,18 @@ MODEL_REGISTRY = {
     "ergo:1.1t-a55b": {
         "temperature": 1.0, "top_p": 0.99, "num_ctx": 1048576, "num_predict": 32768, "thought_tags": [],
     },
+    # Poolside Laguna 2.1 (OpenMDW-1.1), agentic-coding MoEs, text only. S (118B, 8B active) is served by vLLM
+    # on 1 node at its native 1M context; XS (33B, 3B active) runs on Ollama at its native 256K.
+    # Sampling per the model cards: T=1.0, top_p=1.0, top_k=20; thinking on.
+    "laguna-s-2.1:118b-a8b": {
+        "temperature": 1.0, "top_p": 1.0, "top_k": 20, "num_ctx": 1048576, "num_predict": 32768,
+        "thought_tags": [], "chat_template_kwargs": {"enable_thinking": True},
+    },
+    "laguna-xs-2.1:q8_0": {
+        "temperature": 1.0, "top_p": 1.0, "top_k": 20,
+        "repeat_penalty": 1.0, "num_ctx": 262144, "num_predict": 32768,
+        "thought_tags": [("<think>", "</think>")],
+    },
     # Microsoft phi-4 — small, strong reasoning.
     #   * Sampling matches the Microsoft phi-4 model card recommendation
     #     for chat use: T=0.8, top_p=1.0 (top_p=1 effectively disables

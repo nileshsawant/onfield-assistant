@@ -456,6 +456,7 @@ ofa --model nemotron-3.5-super-vl:120b-a12b         # 1 GPU node, vision
 ofa --model trinity-large-thinking:fp8 --hpc        # 2 GPU nodes; any mode works
 ofa --model inkling-2-small:594b-a17b               # 2 GPU nodes, vision
 ofa --model ergo:1.1t-a55b                          # 4 GPU nodes, 1M context, text only
+ofa --model laguna-s-2.1:118b-a8b                   # 1 GPU node, 1M context, text only, fast
 export OFA_MODEL=nemotron-3.5-super-vl:120b-a12b    # or make it your default
 ```
 
@@ -499,6 +500,7 @@ stop the old one if you are done with it.
 | `trinity-large-thinking:fp8` | `arcee-ai/Trinity-Large-Thinking-FP8-Block` | 2 | tools, thinking; 256K context | 0.88 | ~37 s |
 | `inkling-2-small:594b-a17b` | `thinkingmachines/Inkling-2-Small` (NVFP4) | 2 | vision, tools, thinking; 384K context | not yet re-run on vLLM | — |
 | `ergo:1.1t-a55b` | `Amazon-FMR/Ergo` (MXFP4) | 4 | tools, thinking (always on); 1M context | not yet run | — |
+| `laguna-s-2.1:118b-a8b` | `poolside/Laguna-S-2.1-FP8` | 1 | tools, thinking; 1M context | not yet run | — |
 | *(default, for reference)* `gemma4:31b-it-q8_0` | via Ollama | ¼ | vision, tools, thinking | ~0.91 | ~14 s |
 
 Nemotron and Trinity are ungated US open-weight models under the OpenMDW-1.1
@@ -517,6 +519,14 @@ for coding and agentic work and cannot read images. It needs its own vLLM
 build (`env/envs/vllm-ergo`) and **4 whole GPU nodes** per server, so start
 it only when you need it and stop it when done. In tests it read a
 182K-token prompt in 38 s and writes about 48 tokens/s.
+
+Laguna S 2.1 (Poolside, US; OpenMDW-1.1, with Poolside's
+acceptable-use policy) is a 118B coding and agentic model (8B active) that
+cannot read images. It runs on **1 GPU node** with the default vLLM
+environment and its DFlash draft model, and writes about 215 tokens/s.
+Its small sibling, `laguna-xs-2.1:q8_0` (33B, 3B active, 256K context),
+runs on Ollama on the single GPU of a normal `ofa` session at 120–160
+tokens/s.
 
 Scores come from `eval/run_eval.py` (37 questions across all modes). The
 default single-GPU model is still the best all-rounder, especially in code

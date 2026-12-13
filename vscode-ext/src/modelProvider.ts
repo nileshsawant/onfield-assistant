@@ -57,7 +57,9 @@ const MODEL_CONTEXT: Readonly<Record<string, { numCtx: number; numPredict: numbe
     'nemotron-3.5-super-vl:120b-a12b': { numCtx: 1048576, numPredict: 32768 },
     'trinity-large-thinking:fp8': { numCtx: 262144, numPredict: 32768 },
     'inkling-2-small:594b-a17b': { numCtx: 393216, numPredict: 32768 },
-    'ergo:1.1t-a55b': { numCtx: 1048576, numPredict: 32768 }
+    'ergo:1.1t-a55b': { numCtx: 1048576, numPredict: 32768 },
+    'laguna-s-2.1:118b-a8b': { numCtx: 1048576, numPredict: 32768 },
+    'laguna-xs-2.1:q8_0': { numCtx: 262144, numPredict: 32768 }
 };
 /** Extra tokens to reserve on top of num_predict for the RAG-augmented
  *  prompt ofa server adds server-side (Copilot only sees the user's raw

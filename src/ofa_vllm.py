@@ -75,6 +75,18 @@ RECIPES: dict[str, dict] = {
                 " --tool-strict-level function --reasoning-parser ergo --max-num-seqs 16 --no-numa-bind"
                 " --enable-prefix-caching",
     },
+    # Poolside Laguna S 2.1, 118B MoE (8B active), Poolside's FP8 checkpoint with its DFlash draft. Only 12 of 48
+    # layers keep a full KV cache, so the native 1M context fits on one node.
+    "laguna-s-2.1:118b-a8b": {
+        "dir": "Laguna-S-2.1-FP8",
+        "nodes": 1,
+        "environ": {"OFA_VLLM_MAX_LEN": "1048576"},
+        "args": "--enable-auto-tool-choice --tool-call-parser poolside_v1 --reasoning-parser poolside_v1"
+                " --default-chat-template-kwargs {\"enable_thinking\":true}"
+                " --max-num-seqs 16 --enable-prefix-caching"
+                " --speculative_config.method dflash --speculative_config.num_speculative_tokens 7"
+                " --speculative_config.model {models_dir}/Laguna-S-2.1-DFlash",
+    },
 }
 
 POLL_SECONDS = 15
@@ -155,10 +167,10 @@ def _submit(model: str, exclude: str) -> str:
         if "mmproj" in recipe:
             args += " --mmproj " + os.path.join(models_dir, recipe["mmproj"])
     else:
-        weights = os.path.join(os.environ.get("OFA_VLLM_MODELS_DIR", os.path.join(OFA_ROOT, "vllm-models")),
-                               recipe["dir"])
+        models_dir = os.environ.get("OFA_VLLM_MODELS_DIR", os.path.join(OFA_ROOT, "vllm-models"))
+        weights = os.path.join(models_dir, recipe["dir"])
         exists = os.path.isdir(weights)
-        args = recipe["args"]
+        args = recipe["args"].replace("{models_dir}", models_dir)
     if not exists:
         sys.exit(f"ofa: weights for {model} not found at {weights} (set OFA_VLLM_MODELS_DIR / OFA_LLAMACPP_MODELS_DIR).")
     os.makedirs(os.path.dirname(endpoint_path(model)), mode=0o700, exist_ok=True)

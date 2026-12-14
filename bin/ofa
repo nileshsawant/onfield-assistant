@@ -102,9 +102,10 @@ if [ -z "$SLURM_JOB_ID" ] && [ -z "$_ofa_no_gpu" ]; then
     unset _ofa_model _ofa_prev
 
     echo "Allocating GPU node (${PARTITION}, ${WALLTIME}, account: ${ACCOUNT})..." >&2
+    # ofa itself only uses TCP; skipping the Slingshot VNI avoids "Error configuring interconnect" on busy shared nodes.
     exec salloc --job-name="$_OFA_JOB_NAME" -A "$ACCOUNT" -t "$WALLTIME" --nodes=1 --ntasks-per-node="$_OFA_NTASKS" \
               --mem="$_OFA_MEM" --gres="$_OFA_GRES" -p "$PARTITION" \
-              srun --nodes=1 --ntasks=1 --pty "$0" "$@"
+              srun --nodes=1 --ntasks=1 ${OFA_SRUN_NETWORK-"--network=no_vni"} --pty "$0" "$@"
 fi
 
 # Running on compute node — set up environment
@@ -112,7 +113,7 @@ fi
 for var in $(env | grep -E "^(SLURM_STEP|SLURM_SRUN|PMI|PMIX)_" | cut -d= -f1); do
     unset "$var"
 done
-unset SLURM_STEPID SLURM_TASK_PID SLURM_PROCID SLURM_LOCALID SLURM_GTIDS SLURM_NODEID SLURM_TASKS_PER_NODE
+unset SLURM_STEPID SLURM_TASK_PID SLURM_PROCID SLURM_LOCALID SLURM_GTIDS SLURM_NODEID SLURM_TASKS_PER_NODE SLURM_NETWORK
 
 # Source the system profile so MODULEPATH (and the rest of the login-shell
 # environment) is populated. Without this, subprocess.run(cmd, shell=True)

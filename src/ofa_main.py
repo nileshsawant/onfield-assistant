@@ -267,10 +267,13 @@ MODEL_REGISTRY = {
     # (15.7 GB + 1.7 GB projector + 1.9 GB bundled DFlash-2 draft, auto-detected) needs Ollama >= 0.40.25.
     # Native context is 1,048,576; measured on an H100: 33 GB at 1M, ~230 tok/s with the draft. Sampling per
     # the model card: T=1.0, top_p=0.95, top_k=64 (repeat_penalty left at 1.0, as tested).
+    # native_tools: its Ollama parser speaks Meta's native tool-call format and drops ofa's ```bash/```write fences
+    # (text leaks as "...first checking.pwd; ls"), so chat_stream() offers ofa's tools natively and maps calls back.
     "muse-glimmer-1.5:30b": {
         "temperature": 1.0, "top_p": 0.95, "top_k": 64,
         "repeat_penalty": 1.0, "num_ctx": 1048576, "num_predict": 32768,
         "thought_tags": [],
+        "native_tools": True,
     },
     # NVIDIA Nemotron 3.5 Lightning — 30B mixture-of-experts, 3B active
     # params, built for always-on agents (tools + thinking, no vision).
@@ -1518,7 +1521,7 @@ def _run_react_loop(messages: list, current_plan: str = "", *, extract_prefs: bo
         last_response = ""
         thought_filter, thought_flush = make_thought_filter(get_model_thought_tags())
         try:
-            for chunk in chat_stream(messages):
+            for chunk in chat_stream(messages, agentic=True):
                 thought_filter(chunk)
                 last_response += chunk
             thought_flush()
@@ -2812,13 +2815,104 @@ def _litellm_chat_stream(messages: list, **option_overrides):
         return
 
 
+def _ofa_native_tool(name, desc, props, required):
+    return {"type": "function", "function": {"name": name, "description": desc, "parameters": {
+        "type": "object", "properties": {k: {"type": "string", "description": v} for k, v in props.items()},
+        "required": required}}}
+
+
+# ofa's fenced tools as native tools, for models whose Ollama parser speaks native tool calls (registry flag
+# ``native_tools``): Muse Glimmer 1.5's parser swallows ```bash/```write fences and leaks their text into the reply.
+_OFA_NATIVE_TOOLS = [
+    _ofa_native_tool("bash", "Run a shell command in the user's working directory (the user approves it first).",
+                     {"command": "The shell command"}, ["command"]),
+    _ofa_native_tool("read", "Read a file into context.", {"path": "Absolute or relative file path"}, ["path"]),
+    _ofa_native_tool("write", "Create or overwrite a file.",
+                     {"path": "File path", "content": "Complete file content"}, ["path", "content"]),
+    _ofa_native_tool("edit", "Edit an existing file by replacing exact text.",
+                     {"path": "File path", "find": "Exact existing text", "replace": "Replacement text"},
+                     ["path", "find", "replace"]),
+    _ofa_native_tool("search", "Search the web.", {"query": "Search query"}, ["query"]),
+    _ofa_native_tool("fetch", "Fetch a URL.", {"url": "The URL"}, ["url"]),
+]
+
+# For single-turn callers (nothing can run a tool): without tools offered the same models start with "checking first...".
+_DIRECT_ANSWER_DIRECTIVE = (
+    "\n\nNO TOOLS in this conversation: you cannot run commands, read files, or search. Do not call any tool and do not "
+    "say you will check something first. Answer completely in this one response, writing code and commands inside "
+    "fenced code blocks (for a file, use ```write <path> fenced blocks).")
+
+
+def _with_direct_answer_directive(messages: list) -> list:
+    """Copy of ``messages`` with the directive on the system prompt (skipped when continuing an assistant prefill)."""
+    if not messages or messages[0].get("role") != "system" or messages[-1].get("role") == "assistant":
+        return messages
+    return [dict(messages[0], content=messages[0]["content"] + _DIRECT_ANSWER_DIRECTIVE)] + list(messages[1:])
+
+
+# Same markers as ofa_server._FENCE_TOOL_STRIP_RE: the prompt section that teaches the fenced-block convention.
+_FENCE_PROTOCOL_RE = re.compile(
+    r"\n===== BEGIN OFA FENCE-TOOL PROTOCOL[^\n]*\n.*?===== END OFA FENCE-TOOL PROTOCOL =====\n", re.DOTALL)
+
+# Offering native tools while the prompt also teaches fences makes the model mix both; its parser then rejects ~3 in 4
+# `write` calls ("missing ATEM function_calls wrapper"). One convention only.
+_NATIVE_TOOL_DIRECTIVE = (
+    "\n\nTOOLS: you act through the native tools provided (bash, read, write, edit, search, fetch). Call a tool whenever "
+    "you need to run a command, read or write a file, or look something up; describing an action or printing a fenced "
+    "block does not execute anything. Use `write` with the complete file content and `edit` with exact find/replace "
+    "text. Keep to the current working directory. One brief sentence before a tool call is enough.")
+
+
+def _with_native_tool_prompt(messages: list) -> list:
+    """Copy of ``messages`` whose system prompt teaches native tool calls instead of fenced blocks."""
+    if not messages or messages[0].get("role") != "system":
+        return messages
+    content = _FENCE_PROTOCOL_RE.sub("\n", messages[0]["content"]) + _NATIVE_TOOL_DIRECTIVE
+    return [dict(messages[0], content=content)] + list(messages[1:])
+
+
+def _native_calls_to_fences(calls: list) -> str:
+    """Render native tool calls as ofa's fenced blocks, which the existing parser approves and executes."""
+    out = []
+    for c in calls or []:
+        fn = (c or {}).get("function") or {}
+        args = fn.get("arguments") or {}
+        if isinstance(args, str):
+            try:
+                args = json.loads(args)
+            except json.JSONDecodeError:
+                continue
+        name = fn.get("name")
+        g = lambda k: str(args.get(k, "")).rstrip("\n")
+        if name == "bash" and g("command"):
+            out.append(f"```bash\n{g('command')}\n```")
+        elif name == "read" and g("path"):
+            out.append(f"```read\n{g('path')}\n```")
+        elif name == "write" and g("path"):
+            out.append(f"```write {g('path')}\n{g('content')}\n```")
+        elif name == "edit" and g("path"):
+            out.append(f"```edit {g('path')}\n<<FIND>>\n{g('find')}\n<<REPLACE>>\n{g('replace')}\n```")
+        elif name in ("search", "fetch") and g("query" if name == "search" else "url"):
+            out.append(f"```{name}\n{g('query' if name == 'search' else 'url')}\n```")
+    return ("\n" + "\n".join(out) + "\n") if out else ""
+
+
 def chat_stream(messages: list, **option_overrides):
-    """Stream a chat response from the active backend (Ollama or LiteLLM)."""
+    """Stream a chat response from the active backend (Ollama or LiteLLM).
+
+    ``agentic=True`` (interactive agent loop) offers ofa's tools natively to models flagged ``native_tools``.
+    """
+    agentic = bool(option_overrides.pop("agentic", False))
     if OFA_BACKEND == "litellm":
         yield from _litellm_chat_stream(messages, **option_overrides)
         return
     opts = get_model_options()
     opts.update(option_overrides)
+    native = bool(MODEL_REGISTRY.get(MODEL, {}).get("native_tools"))
+    if native and not agentic:
+        messages = _with_direct_answer_directive(messages)
+    elif native and agentic:
+        messages = _with_native_tool_prompt(messages)
     # Experimental (OFA_NATIVE_THINK=1): use the model's trained reasoning
     # channel and inline it as <thought>, so existing CLI/BYOK handling applies.
     native_think = os.environ.get("OFA_NATIVE_THINK") == "1"
@@ -2834,6 +2928,9 @@ def chat_stream(messages: list, **option_overrides):
         "think": native_think,
         "options": opts,
     }
+    if native and agentic:
+        payload["tools"] = _OFA_NATIVE_TOOLS
+    native_calls = []
     try:
         with httpx.stream(
             "POST",
@@ -2861,10 +2958,14 @@ def chat_stream(messages: list, **option_overrides):
                             in_thought = False
                             yield "</thought>\n"
                         yield content
+                    native_calls.extend(msg.get("tool_calls") or [])
                     if data.get("done"):
                         break
             if in_thought:
                 yield "</thought>\n"
+            fences = _native_calls_to_fences(native_calls)
+            if fences:
+                yield fences
     except KeyboardInterrupt:
         # Sub-catch inside the stream directly before it tears down httpx
         return

@@ -169,7 +169,7 @@ def _use_vllm_endpoint() -> None:
 # single source of truth; mirrored in vscode-ext modelProvider.ts.
 VISION_MODELS = frozenset({
     "gemma4:31b", "gemma4:31b-it-q8_0", "gemma4:26b",
-    "llama4:scout", "muse-glimmer:30b", "nemotron-3.5-bolt:74b-a9b",
+    "llama4:scout", "muse-glimmer-1.5:30b", "nemotron-3.5-bolt:74b-a9b",
     "NVIDIA-Nemotron-3.5-Super-VL-120B-A12B-BF16", "nemotron-3.5-super-vl:120b-a12b",
     "inkling-2-small:594b-a17b",
 })
@@ -262,15 +262,14 @@ MODEL_REGISTRY = {
         "repeat_penalty": 1.1, "num_ctx": 32768, "num_predict": 16384,
         "thought_tags": [],
     },
-    # Meta Muse Glimmer — 30B (27.9B text + 1.92B vision projector),
-    # Apache 2.0, agentic/tool-use model with vision + thinking support.
-    # Sampling matches Ollama's published params.json for this model
-    # (temperature=1, top_k=64, top_p=0.95 — same as gemma4:31b);
-    # repeat_penalty isn't vendor-specified so it keeps the module
-    # default. 128K context per the model page.
-    "muse-glimmer:30b": {
+    # Meta Muse Glimmer 1.5 — 30B dense (~29.6B incl. vision encoder), Apache 2.0, agentic/coding model with
+    # vision + thinking. Replaces 1.0 (muse-glimmer:30b; its weights stay in the store). Ollama q4_K GGUF
+    # (15.7 GB + 1.7 GB projector + 1.9 GB bundled DFlash-2 draft, auto-detected) needs Ollama >= 0.40.25.
+    # Native context is 1,048,576; measured on an H100: 33 GB at 1M, ~230 tok/s with the draft. Sampling per
+    # the model card: T=1.0, top_p=0.95, top_k=64 (repeat_penalty left at 1.0, as tested).
+    "muse-glimmer-1.5:30b": {
         "temperature": 1.0, "top_p": 0.95, "top_k": 64,
-        "repeat_penalty": 1.15, "num_ctx": 131072, "num_predict": 32768,
+        "repeat_penalty": 1.0, "num_ctx": 1048576, "num_predict": 32768,
         "thought_tags": [],
     },
     # NVIDIA Nemotron 3.5 Lightning — 30B mixture-of-experts, 3B active

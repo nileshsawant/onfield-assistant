@@ -65,6 +65,88 @@ ofa_main = None  # set by ``serve()`` after we import the real module
 _EMPTY_TURN_RETRIES = 2
 
 
+class _ThoughtStripper:
+    """Remove <thought>/<think> reasoning blocks from streamed text (clients show content verbatim).
+
+    prompts/common.txt tells the model to deliberate inside <thought>; the CLI hides it on display, so the
+    server must too. Tags may be split across chunks; <thought> may close with </think> (and vice versa).
+    """
+
+    _OPENS = ("<thought>", "<think>")
+    _CLOSES = ("</thought>", "</think>")
+
+    def __init__(self, extra_pairs=()):
+        self.opens = self._OPENS + tuple(o for o, _ in extra_pairs)
+        self.closes = self._CLOSES + tuple(c for _, c in extra_pairs)
+        self.buf = ""
+        self.in_thought = False
+        self.started = False  # leading whitespace after a thought block is dropped until real text appears
+
+    @staticmethod
+    def _first(buf, tags):
+        best = (-1, "")
+        for t in tags:
+            i = buf.find(t)
+            if i != -1 and (best[0] == -1 or i < best[0]):
+                best = (i, t)
+        return best
+
+    @staticmethod
+    def _partial_tail(buf, tags):
+        keep = 0
+        for t in tags:
+            for k in range(min(len(t) - 1, len(buf)), keep, -1):
+                if buf.endswith(t[:k]):
+                    keep = k
+                    break
+        return keep
+
+    def _lead(self, text):
+        if not self.started:
+            text = text.lstrip()
+            if text:
+                self.started = True
+        return text
+
+    def feed(self, s: str) -> str:
+        self.buf += s
+        out = []
+        while True:
+            if self.in_thought:
+                i, tag = self._first(self.buf, self.closes)
+                if i < 0:
+                    keep = self._partial_tail(self.buf, self.closes)
+                    self.buf = self.buf[len(self.buf) - keep:] if keep else ""
+                    break
+                self.buf = self.buf[i + len(tag):]
+                self.in_thought = False
+                continue
+            i, tag = self._first(self.buf, self.opens)
+            if i < 0:
+                keep = self._partial_tail(self.buf, self.opens)
+                out.append(self.buf[:len(self.buf) - keep])
+                self.buf = self.buf[len(self.buf) - keep:] if keep else ""
+                break
+            out.append(self.buf[:i])
+            self.buf = self.buf[i + len(tag):]
+            self.in_thought = True
+        return self._lead("".join(out))
+
+    def finish(self) -> str:
+        rest = "" if self.in_thought else self.buf
+        self.buf = ""
+        return self._lead(rest)
+
+
+def _new_stripper() -> _ThoughtStripper:
+    return _ThoughtStripper(ofa_main.get_model_thought_tags())
+
+
+def _strip_thoughts(text: str) -> str:
+    s = _new_stripper()
+    return s.feed(text) + s.finish()
+
+
 def _explain_backend_error(msg: str) -> str:
     if "exceed_context_size" in msg or "maximum context length" in msg:
         return (f"this conversation is longer than {ofa_main.MODEL}'s context window "
@@ -828,9 +910,12 @@ class _Handler(BaseHTTPRequestHandler):
                     ollama_opts.update(opts)
                     tool_index = 0
                     tail = ""
+                    stripper = _new_stripper()
                     for chunk in _chat_raw(messages, tools, tool_choice, ollama_opts):
                         msg = chunk.get("message") or {}
-                        text = msg.get("content") or ""
+                        text = stripper.feed(msg.get("content") or "")
+                        if chunk.get("done"):
+                            text += stripper.finish()
                         if text:
                             emitted = True
                             tail = (tail + text)[-120:]
@@ -857,9 +942,17 @@ class _Handler(BaseHTTPRequestHandler):
                             break
                 else:
                     # Existing text-only path.
+                    stripper = _new_stripper()
                     for chunk in ofa_main.chat_stream(messages, **opts):
+                        chunk = stripper.feed(chunk) if chunk else ""
                         if not chunk:
                             continue
+                        emitted = True
+                        self.wfile.write(_sse_chunk(model_id, completion_id, created,
+                                                    {"content": chunk}))
+                        self.wfile.flush()
+                    chunk = stripper.finish()
+                    if chunk:
                         emitted = True
                         self.wfile.write(_sse_chunk(model_id, completion_id, created,
                                                     {"content": chunk}))
@@ -914,13 +1007,13 @@ class _Handler(BaseHTTPRequestHandler):
                         tool_index += 1
                     if chunk.get("done"):
                         break
-                text = "".join(text_parts)
+                text = _strip_thoughts("".join(text_parts))
                 message_payload = {"role": "assistant", "content": text or None}
                 if tool_calls:
                     message_payload["tool_calls"] = tool_calls
                 finish_reason = "tool_calls" if tool_calls else "stop"
             else:
-                text = "".join(ofa_main.chat_stream(messages, **opts))
+                text = _strip_thoughts("".join(ofa_main.chat_stream(messages, **opts)))
                 if not text and getattr(ofa_main.CHAT_ERROR, "msg", ""):
                     raise RuntimeError(ofa_main.CHAT_ERROR.msg)
                 message_payload = {"role": "assistant", "content": text}
